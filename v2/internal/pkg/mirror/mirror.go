@@ -19,6 +19,7 @@ import (
 	"go.podman.io/image/v5/transports/alltransports"
 	"go.podman.io/image/v5/types"
 
+	"github.com/openshift/oc-mirror/v2/internal/pkg/archfilter"
 	"github.com/openshift/oc-mirror/v2/internal/pkg/registriesd"
 )
 
@@ -125,6 +126,38 @@ func (o *Mirror) copy(ctx context.Context, src, dest string, opts *CopyOptions) 
 
 	if !opts.RemoveSignatures {
 		destinationCtx.RegistriesDirPath = registriesd.GetWorkingDirRegistrydConfigPath(opts.DestImage.global.WorkingDir)
+	}
+
+	// Check if architecture filtering is enabled for sparse manifest lists
+	archFilter := archfilter.NewArchitectureFilter(opts.Architectures)
+	if archFilter != nil && archFilter.IsEnabled() {
+		// Check if the image should be skipped entirely
+		shouldSkip, err := archFilter.ShouldSkipImage(ctx, sourceCtx, src)
+		if err != nil {
+			return fmt.Errorf("error checking architecture filter: %w", err)
+		}
+		if shouldSkip {
+			return fmt.Errorf("image does not contain any of the requested architectures: %v", opts.Architectures)
+		}
+
+		// Check if this is a manifest list that needs sparse copying
+		info, err := archfilter.InspectManifest(ctx, sourceCtx, src)
+		if err != nil {
+			return fmt.Errorf("error inspecting manifest: %w", err)
+		}
+
+		if info.IsManifestList {
+			// Sparse copying only works with Docker registries (docker:// transport)
+			// For other transports (oci://, etc.), fall through to regular copy
+			if srcRef.DockerReference() != nil && destRef.DockerReference() != nil {
+				// Use sparse copying for manifest lists
+				// This will copy only the specified architectures while preserving
+				// the original manifest list digest
+				return CopySparseManifestList(ctx, policyContext, sourceCtx, destinationCtx, src, dest, archFilter)
+			}
+			// For non-Docker transports, fall through to regular copy
+		}
+		// For single-arch images, fall through to regular copy
 	}
 
 	var manifestType string

@@ -25,6 +25,11 @@ type ImageSetConfigurationSpec struct {
 	Mirror Mirror `json:"mirror"`
 	// ArchiveSize is the size of the segmented archive in GB
 	ArchiveSize int64 `json:"archiveSize,omitempty"`
+	// Architectures defines architecture filtering for multi-arch images.
+	// When set, only the specified architectures will be mirrored for multi-arch images,
+	// creating sparse manifest lists with preserved digests.
+	// Valid values: amd64, arm64, ppc64le, s390x
+	Architectures []string `json:"architectures,omitempty"`
 }
 
 // DeleteImageSetConfiguration object kind.

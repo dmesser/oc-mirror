@@ -493,6 +493,12 @@ func (o *ExecutorSchema) Complete(args []string) error {
 	o.Mirror = mirror.New(mc, md)
 	o.Config = cfg.(v2alpha1.ImageSetConfiguration)
 
+	// Set architecture filter from configuration
+	if len(o.Config.Architectures) > 0 {
+		o.Opts.Architectures = o.Config.Architectures
+		o.Log.Info("Architecture filtering enabled: %v", o.Opts.Architectures)
+	}
+
 	// logic to check mode
 	var rootDir string
 	if strings.Contains(args[0], fileProtocol) {
@@ -645,21 +651,29 @@ http:
       #htpasswd:
       #realm: basic-realm
       #path: /etc/registry
+{{- if .DisableManifestValidation }}
+validation:
+  manifests:
+    indexes:
+      platforms: none
+{{- end }}
 `
 
 	var buff bytes.Buffer
 	type RegistryConfig struct {
-		LocalStorageDisk string
-		LocalStoragePort int
-		LogLevel         string
-		LogAccessOff     bool
+		LocalStorageDisk           string
+		LocalStoragePort           int
+		LogLevel                   string
+		LogAccessOff               bool
+		DisableManifestValidation  bool
 	}
 
 	rc := RegistryConfig{
-		LocalStorageDisk: o.LocalStorageDisk,
-		LocalStoragePort: int(o.Opts.Global.Port),
-		LogLevel:         o.Opts.Global.LogLevel,
-		LogAccessOff:     true,
+		LocalStorageDisk:          o.LocalStorageDisk,
+		LocalStoragePort:          int(o.Opts.Global.Port),
+		LogLevel:                  o.Opts.Global.LogLevel,
+		LogAccessOff:              true,
+		DisableManifestValidation: len(o.Opts.Architectures) > 0,
 	}
 
 	if o.Opts.Global.LogLevel == "debug" || o.Opts.Global.LogLevel == "trace" {
