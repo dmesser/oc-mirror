@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 
 	"k8s.io/klog"
 	kcmdutil "k8s.io/kubectl/pkg/cmd/util"
@@ -85,16 +84,14 @@ func runOcMirrorV2(args []string) error {
 	v2File.Close()
 
 	cmd := exec.Cmd{
-		Path: path,
-		SysProcAttr: &syscall.SysProcAttr{
-			// Kill children if parent is dead
-			Pdeathsig: syscall.SIGKILL,
-			Setpgid:   true,
-		},
+		Path:   path,
 		Args:   args,
 		Stdout: os.Stdout,
 		Stderr: os.Stderr,
 	}
+
+	// Configure platform-specific process attributes
+	configureSysProcAttr(&cmd)
 
 	return cmd.Run()
 }
